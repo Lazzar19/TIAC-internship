@@ -1,17 +1,15 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using WebAPI.Application;
 using WebAPI.Authorization;
 
 namespace WebAPI.Controllers;
-
-using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
 [Route("api/users/{userId}/products")]
 [Authorize]
 public class UserProductController : ControllerBase
 {
-
     private readonly AssignmentService assignmentService_;
 
     public UserProductController(AssignmentService assignmentService)
@@ -19,17 +17,14 @@ public class UserProductController : ControllerBase
         assignmentService_ = assignmentService;
     }
 
-
     [HttpGet]
-
     public async Task<ActionResult<IEnumerable<UserProductDTO>>> GetByUserIDAsync(int userId)
     {
         var denied = this.DenyUnlessOwnerOrAdmin(userId);
         if (denied is not null)
             return denied;
 
-        var items = await assignmentService_.GetByUserIdAsync(userId);
-        return Ok(items.Select(up => up.ToDTO()));
+        return Ok(await assignmentService_.GetByUserIdAsync(userId));
     }
 
     /// <summary>
@@ -44,43 +39,28 @@ public class UserProductController : ControllerBase
         if (denied is not null)
             return denied;
 
-        var result = await assignmentService_.AssignAsync(userId, dto.ProductID, dto.Quantity);
-
-        switch (result)
+        var outcome = await assignmentService_.AssignAsync(userId, dto.ProductID, dto.Quantity);
+        return outcome.Result switch
         {
-            case AssignProductResult.UserNotFound:
-                return this.ApiProblem(StatusCodes.Status404NotFound, $"User with ID: {userId} cannot be found");
-            case AssignProductResult.ProductNotFound:
-                return this.ApiProblem(StatusCodes.Status404NotFound, $"Product with ID: {dto.ProductID} cannot be found");
-            case AssignProductResult.InsufficientStock:
-                return this.ApiProblem(StatusCodes.Status400BadRequest, $"Product with ID: {dto.ProductID} has insufficient stock");
-            case AssignProductResult.Conflict:
-                return this.ApiProblem(StatusCodes.Status409Conflict, "The product changed while assigning. Retry the request.");
-        }
-        var userProduct = await assignmentService_.GetAsync(userId, dto.ProductID);
-        return Ok(userProduct!.ToDTO());
+            AssignProductResult.UserNotFound => this.ApiProblem(StatusCodes.Status404NotFound, $"User with ID: {userId} cannot be found"),
+            AssignProductResult.ProductNotFound => this.ApiProblem(StatusCodes.Status404NotFound, $"Product with ID: {dto.ProductID} cannot be found"),
+            AssignProductResult.InsufficientStock => this.ApiProblem(StatusCodes.Status400BadRequest, $"Product with ID: {dto.ProductID} has insufficient stock"),
+            AssignProductResult.Conflict => this.ApiProblem(StatusCodes.Status409Conflict, "The product changed while assigning. Retry the request."),
+            _ => Ok(outcome.Assignment)
+        };
     }
 
-
     [HttpDelete("{productId}")]
-
     public async Task<IActionResult> DeleteAsync(int userId, int productID)
     {
         var denied = this.DenyUnlessOwnerOrAdmin(userId);
         if (denied is not null)
             return denied;
 
-        var existing = await assignmentService_.GetAsync(userId, productID);
-        if (existing is null)
-            return this.ApiProblem(StatusCodes.Status404NotFound, "Assignment was not found.");
-
-        var deleted = await assignmentService_.UnassignAsync(existing);
+        var deleted = await assignmentService_.UnassignAsync(userId, productID);
         if (!deleted)
             return this.ApiProblem(StatusCodes.Status404NotFound, "Assignment was not found.");
 
         return NoContent();
-
     }
-    
-    
 }
