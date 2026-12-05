@@ -106,8 +106,7 @@ public class UserRepository : IUserRepository
             }
             else if (products.TryGetValue(assignment.ProductID, out var product))
             {
-                product.Stock += assignment.NumberOfProducts;
-                product.RowVersion++;
+                product.ReturnStock(assignment.NumberOfProducts);
             }
         }
 

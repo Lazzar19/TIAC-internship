@@ -46,10 +46,7 @@ public class UserProductRepository: IUserProductRepository
 
         var product = await dbContext_.Products.FindAsync(userProduct.ProductID);
         if (product != null)
-        {
-            product.Stock += userProduct.NumberOfProducts;
-            product.RowVersion++;
-        }
+            product.ReturnStock(userProduct.NumberOfProducts);
 
         dbContext_.UserProducts.Remove(userProduct);
         await dbContext_.SaveChangesAsync();
@@ -62,12 +59,11 @@ public class UserProductRepository: IUserProductRepository
 
         var existing = await dbContext_.UserProducts
             .FirstOrDefaultAsync(up => up.UserID == userId && up.ProductID == productId);
-        var previousQuantity = existing?.NumberOfProducts ?? 0;
-        var delta = quantity - previousQuantity;
+        var hold = new StockHold(existing?.NumberOfProducts ?? 0, quantity);
 
-        if (delta > 0)
+        if (hold.Delta > 0)
         {
-            var updated = await AdjustStockAsync(productId, -delta, requireAvailable: delta);
+            var updated = await AdjustStockAsync(productId, hold.AppliedStockDelta, hold.RequiredStock);
             if (updated == 0)
             {
                 await transaction.RollbackAsync();
@@ -77,24 +73,15 @@ public class UserProductRepository: IUserProductRepository
                     : AssignProductResult.ProductNotFound;
             }
         }
-        else if (delta < 0)
+        else if (hold.Delta < 0)
         {
-            await AdjustStockAsync(productId, -delta, requireAvailable: null);
+            await AdjustStockAsync(productId, hold.AppliedStockDelta, requireAvailable: null);
         }
 
         if (existing is null)
-        {
-            await dbContext_.UserProducts.AddAsync(new UserProduct
-            {
-                UserID = userId,
-                ProductID = productId,
-                NumberOfProducts = quantity
-            });
-        }
+            await dbContext_.UserProducts.AddAsync(UserProduct.Open(userId, productId, quantity));
         else
-        {
-            existing.NumberOfProducts = quantity;
-        }
+            existing.SetQuantity(quantity);
 
         try
         {
@@ -118,28 +105,14 @@ public class UserProductRepository: IUserProductRepository
 
         var existing = await dbContext_.UserProducts
             .FirstOrDefaultAsync(up => up.UserID == userId && up.ProductID == productId);
-        var previousQuantity = existing?.NumberOfProducts ?? 0;
-        var delta = quantity - previousQuantity;
-
-        if (delta > 0 && product.Stock < delta)
+        var hold = new StockHold(existing?.NumberOfProducts ?? 0, quantity);
+        if (!hold.TryApply(product))
             return AssignProductResult.InsufficientStock;
 
-        product.Stock -= delta;
-        product.RowVersion++;
-
         if (existing is null)
-        {
-            await dbContext_.UserProducts.AddAsync(new UserProduct
-            {
-                UserID = userId,
-                ProductID = productId,
-                NumberOfProducts = quantity
-            });
-        }
+            await dbContext_.UserProducts.AddAsync(UserProduct.Open(userId, productId, quantity));
         else
-        {
-            existing.NumberOfProducts = quantity;
-        }
+            existing.SetQuantity(quantity);
 
         try
         {

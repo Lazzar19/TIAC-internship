@@ -6,8 +6,6 @@ namespace WebAPI.Infrastructure;
 
 public class RefreshTokenRepository : IRefreshTokenRepository
 {
-    private static readonly TimeSpan AbsoluteSessionLifetime = TimeSpan.FromDays(7);
-
     private readonly ApplicationDbContext _dbContext;
 
     public RefreshTokenRepository(ApplicationDbContext dbContext)
@@ -36,7 +34,7 @@ public class RefreshTokenRepository : IRefreshTokenRepository
 
     public async Task RevokeAsync(RefreshToken refreshToken)
     {
-        refreshToken.RevokedAt = DateTime.UtcNow;
+        refreshToken.Revoke(DateTime.UtcNow);
         _dbContext.RefreshTokens.Update(refreshToken);
         await _dbContext.SaveChangesAsync();
     }
@@ -91,13 +89,13 @@ public class RefreshTokenRepository : IRefreshTokenRepository
             return RefreshRotationResult.Failed();
         }
 
-        if (stored.ExpiresAt <= utcNow || SessionExpired(stored, utcNow))
+        if (!stored.AcceptsRotation(utcNow))
         {
             await transaction.CommitAsync();
             return RefreshRotationResult.Failed();
         }
 
-        var successor = CreateSuccessor(stored, newRawToken, utcNow);
+        var successor = stored.Successor(RefreshTokenHasher.Hash(newRawToken), utcNow);
         stored.ReplacedByTokenHash = successor.Token;
         _dbContext.RefreshTokens.Add(successor);
         await _dbContext.SaveChangesAsync();
@@ -117,15 +115,15 @@ public class RefreshTokenRepository : IRefreshTokenRepository
             return RefreshRotationResult.Failed();
         }
 
-        if (stored.ExpiresAt <= utcNow || SessionExpired(stored, utcNow))
+        if (!stored.AcceptsRotation(utcNow))
         {
-            stored.RevokedAt = utcNow;
+            stored.Revoke(utcNow);
             await _dbContext.SaveChangesAsync();
             return RefreshRotationResult.Failed();
         }
 
-        stored.RevokedAt = utcNow;
-        var successor = CreateSuccessor(stored, newRawToken, utcNow);
+        stored.Revoke(utcNow);
+        var successor = stored.Successor(RefreshTokenHasher.Hash(newRawToken), utcNow);
         stored.ReplacedByTokenHash = successor.Token;
         _dbContext.RefreshTokens.Add(successor);
         await _dbContext.SaveChangesAsync();
@@ -139,21 +137,6 @@ public class RefreshTokenRepository : IRefreshTokenRepository
             .ToListAsync();
 
         foreach (var token in tokens)
-            token.RevokedAt = utcNow;
+            token.Revoke(utcNow);
     }
-
-    private static RefreshToken CreateSuccessor(RefreshToken current, string newRawToken, DateTime utcNow)
-    {
-        return new RefreshToken
-        {
-            Token = RefreshTokenHasher.Hash(newRawToken),
-            UserId = current.UserId,
-            ExpiresAt = utcNow.AddDays(1),
-            SessionStartedAt = current.SessionStartedAt,
-            CreatedAt = utcNow
-        };
-    }
-
-    private static bool SessionExpired(RefreshToken token, DateTime utcNow)
-        => utcNow - token.SessionStartedAt >= AbsoluteSessionLifetime;
 }
