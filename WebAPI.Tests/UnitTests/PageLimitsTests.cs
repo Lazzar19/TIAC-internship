@@ -1,5 +1,4 @@
 using FluentAssertions;
-using WebAPI.Domain;
 
 namespace WebAPI.Tests.UnitTests;
 

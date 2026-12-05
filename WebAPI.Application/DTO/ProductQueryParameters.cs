@@ -1,5 +1,3 @@
-using WebAPI.Domain;
-
 namespace WebAPI.Application;
 
 public class ProductQueryParameters
