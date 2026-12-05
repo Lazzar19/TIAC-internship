@@ -1,10 +1,9 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using WebAPI.Application;
 using WebAPI.Authorization;
 
 namespace WebAPI.Controllers;
-
-using Microsoft.AspNetCore.Mvc;
-using WebAPI.Application;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -20,60 +19,37 @@ public class ProductController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult<PageResult<ProductDTO>>> GetAll([FromQuery] ProductQueryParameters queryParameters)
-    {
-        var result = await productService_.GetAllAsync(queryParameters);
-
-        var DTOresult = new PageResult<ProductDTO>
-        {
-            Items = result.Items.Select(p => p.ToDTO()),
-            PageNumber = result.PageNumber,
-            PageSize = result.PageSize,
-            TotalCount = result.TotalCount
-        };
-
-        return Ok(DTOresult);
-    }
-   
+        => Ok(await productService_.GetAllAsync(queryParameters));
 
     [HttpGet("{id}")]
     public async Task<ActionResult<ProductDTO>> GetById(int id)
     {
-        var prod = await productService_.GetByIdAsync(id);
-        if (prod is null)
+        var product = await productService_.GetByIdAsync(id);
+        if (product is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, "Product was not found.");
 
-        return Ok(prod.ToDTO());
+        return Ok(product);
     }
 
     [HttpPost]
     [Authorize(Roles = CurrentUser.AdminRole)]
     public async Task<ActionResult<ProductDTO>> Post(CreateProductDTO prodDTO)
     {
-       var product = prodDTO.ToEntity();
-        
-        await productService_.AddAsync(product);
-        return CreatedAtAction(nameof(GetById), new { id = product.ID }, product.ToDTO());
-        
+        var product = await productService_.AddAsync(prodDTO);
+        return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
     }
-    
+
     [HttpPut("{id}")]
     [Authorize(Roles = CurrentUser.AdminRole)]
     public async Task<IActionResult> Put(int id, UpdateProductDTO prod)
     {
-        var already_existing = await productService_.GetByIdAsync(id);
-        if (already_existing is null)
-            return this.ApiProblem(StatusCodes.Status404NotFound, "Product was not found.");
-        
-        already_existing.Name = prod.Name;
-        already_existing.Description = prod.Description;
-        already_existing.Price = prod.Price;
-
-        var updated = await productService_.UpdateAsync(already_existing);
-        if (!updated)
-            return this.ApiProblem(StatusCodes.Status409Conflict, "The product was updated by someone else. Retry the request.");
-
-        return NoContent();
-
+        var updated = await productService_.UpdateAsync(id, prod);
+        return updated switch
+        {
+            UpdateProductResult.NotFound => this.ApiProblem(StatusCodes.Status404NotFound, "Product was not found."),
+            UpdateProductResult.Conflict => this.ApiProblem(StatusCodes.Status409Conflict, "The product was updated by someone else. Retry the request."),
+            _ => NoContent()
+        };
     }
 
     [HttpDelete("{id}")]
@@ -88,5 +64,4 @@ public class ProductController : ControllerBase
             _ => NoContent()
         };
     }
-
 }

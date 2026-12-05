@@ -20,15 +20,13 @@ public class ProductCacheTests
         var products = new ProductService(new ProductRepository(context), cache);
         var assignments = new AssignmentService(new UserProductRepository(context), cache);
 
-        var product = new Product
+        var product = await products.AddAsync(new CreateProductDTO
         {
             Name = "Desk",
             Description = "wood",
             Price = 10,
-            Stock = 20,
-            CreatedAt = DateTime.UtcNow
-        };
-        await products.AddAsync(product);
+            Stock = 20
+        });
         context.Users.Add(new User { Username = "ana", Email = "ana@mail.com", PasswordHash = "x" });
         await context.SaveChangesAsync();
         var userId = (await context.Users.SingleAsync()).ID;
@@ -36,17 +34,16 @@ public class ProductCacheTests
         var before = await products.GetAllAsync(new ProductQueryParameters());
         before.Items.Should().ContainSingle().Which.Name.Should().Be("Desk");
 
-        var updated = await products.UpdateAsync(new Product
+        var updated = await products.UpdateAsync(product.Id, new UpdateProductDTO
         {
-            ID = product.ID,
             Name = "Table",
             Description = "wood",
             Price = 10
         });
-        updated.Should().BeTrue();
+        updated.Should().Be(UpdateProductResult.Updated);
 
-        var assigned = await assignments.AssignAsync(userId, product.ID, 5);
-        assigned.Should().Be(AssignProductResult.Success);
+        var assigned = await assignments.AssignAsync(userId, product.Id, 5);
+        assigned.Result.Should().Be(AssignProductResult.Success);
 
         var after = await products.GetAllAsync(new ProductQueryParameters());
         var item = after.Items.Should().ContainSingle().Subject;

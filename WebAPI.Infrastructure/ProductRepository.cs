@@ -76,14 +76,14 @@ public class ProductRepository : IProductRepository
         return true;
     }
 
-    public async Task<DeleteProductResult> DeleteAsync(int id)
-    {
-        if (await _dbContext.UserProducts.AnyAsync(assignment => assignment.ProductID == id))
-            return DeleteProductResult.Assigned;
+    public Task<bool> HasAssignmentsAsync(int id)
+        => _dbContext.UserProducts.AnyAsync(assignment => assignment.ProductID == id);
 
+    public async Task<ProductRemoval> RemoveAsync(int id)
+    {
         var product = await _dbContext.Products.FirstOrDefaultAsync(item => item.ID == id);
         if (product is null)
-            return DeleteProductResult.NotFound;
+            return ProductRemoval.Missing;
 
         _dbContext.Products.Remove(product);
         try
@@ -92,9 +92,9 @@ public class ProductRepository : IProductRepository
         }
         catch (DbUpdateException)
         {
-            return DeleteProductResult.Assigned;
+            return ProductRemoval.Blocked;
         }
 
-        return DeleteProductResult.Deleted;
+        return ProductRemoval.Removed;
     }
 }
