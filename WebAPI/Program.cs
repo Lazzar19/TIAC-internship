@@ -74,6 +74,7 @@ using Serilog;
     builder.Services.AddScoped<AssignmentService>();
     builder.Services.AddScoped<SessionService>();
     builder.Services.AddScoped<UserAccountService>();
+    builder.Services.AddScoped<AuthService>();
 
     builder.Services.AddScoped<ITokenService, TokenService>();
     builder.Services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
