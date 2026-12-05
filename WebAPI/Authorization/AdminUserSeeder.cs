@@ -45,13 +45,7 @@ public static class AdminUserSeeder
         }
 
         var hasher = services.GetRequiredService<IPasswordHasher>();
-        await users.AddAsync(new User
-        {
-            Username = "admin",
-            Email = email,
-            PasswordHash = hasher.Hash(password),
-            Role = Role.Admin
-        });
+        await users.AddAsync(User.Create("admin", email, hasher.Hash(password), Role.Admin));
 
         logger.LogInformation("Seeded admin account for {Email}.", email);
     }

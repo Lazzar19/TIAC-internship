@@ -16,15 +16,7 @@ public static  class ProductMappingExtensions
     }
 
     public static Product ToEntity(this CreateProductDTO dto)
-    {
-        return new Product
-        {
-            Name = dto.Name,
-            Description = dto.Description,
-            Price = dto.Price,
-            Stock = dto.Stock
-        };
-    }
+        => Product.Create(dto.Name, dto.Description, dto.Price, dto.Stock);
     
     
 }

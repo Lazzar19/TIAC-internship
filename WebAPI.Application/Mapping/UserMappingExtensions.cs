@@ -14,17 +14,6 @@ public static class UserMappingExtensions
         };
     }
 
-    public static User ToEntity(this CreateUserDTO dto)
-    {
-        return new User
-        {
-           Username = dto.Username,
-           Email = dto.Email,
-           PasswordHash = dto.Password
-        };
-    }
-
-
     public static UserProductDTO ToDTO(this UserProduct userProduct)
     {
         return new UserProductDTO
@@ -34,15 +23,4 @@ public static class UserMappingExtensions
             Quantity = userProduct.NumberOfProducts
         };
     }
-
-    public static UserProduct ToEntity(this AssignProductToUserDTO dto, int userID)
-    {
-        return new UserProduct
-        {
-            UserID = userID,
-            ProductID = dto.ProductID,
-            NumberOfProducts = dto.Quantity
-        };
-    }
-    
 }

@@ -9,7 +9,17 @@ public class UserProduct
     public int ProductID { get; set; }
     
     public int  NumberOfProducts { get; set; }
-    
-    
 
+    public static UserProduct Open(int userId, int productId, int quantity)
+        => new()
+        {
+            UserID = userId,
+            ProductID = productId,
+            NumberOfProducts = quantity
+        };
+
+    public void SetQuantity(int quantity)
+    {
+        NumberOfProducts = quantity;
+    }
 }
